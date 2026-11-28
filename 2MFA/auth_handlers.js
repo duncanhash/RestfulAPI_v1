@@ -69,22 +69,31 @@ function handleVerifyOtp(req,res,pendingOtps,activeSessions){
         try{
             const data=JSON.parse(bodytext)
 
-            const validOtp=pendingOtps.find(otp=>otp.username === data.username && otp.otp === Number(data.otp))
+            
+            const record= pendingOtps.find(entry=>entry.username === data.username)
 
-            if(!validOtp){
-                validOtp.attempt++
-                if(validOtp.attempt>=3){
-                     pendingOtps.splice(pendingOtps.indexOf(validOtp), 1)
-                    res.writeHead(429,{'content-Type':'application/json'})
-                    return res.end(JSON.stringify({message:'too many requests'}))
-                    }
-                    
+            if(!record){                   
                 res.writeHead(401,{'content-Type':'application/json'})
                 return res.end(JSON.stringify({error:'invalid or expired OTP'}))
-            }else{
+            }
+             
+                if(record.otp !== Number(data.otp)){
+                    record.attempt++
+
+                    if(record.attempt >=3){
+                        pendingOtps.splice(pendingOtps.indexOf(record), 1)
+                    res.writeHead(429,{'content-Type':'application/json'})
+                    return res.end(JSON.stringify({error:'too many failed atttempts'}))
+                    }
+
+                    res.writeHead(401,{'content-Type':'application/json'})
+                    return res.end(JSON.stringify({error:'invalid otp'}))
+                }
+            
+            else{
                 const usertoken=crypto.randomBytes(16).toString('hex')
-                activeSessions.push({token:usertoken, username:validOtp.username})
-                pendingOtps.splice(pendingOtps.indexOf(validOtp), 1)
+                activeSessions.push({token:usertoken, username:record.username})
+                pendingOtps.splice(pendingOtps.indexOf(record), 1)
 
                 res.writeHead(200,{'content-Type':'application/json'})
                 return res.end(JSON.stringify({message:'MFA verified!',token:usertoken}))
