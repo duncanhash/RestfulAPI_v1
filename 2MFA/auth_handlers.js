@@ -1,5 +1,6 @@
 
 const crypto=require('crypto')
+   const pendingLogins=[]
 
 function hashedpass(userpass){
     return crypto.createHash('sha256').update(userpass).digest('hex')
@@ -33,12 +34,15 @@ function hashedpass(userpass){
                         if (hashedpassword === foundUser.password){
                             res.writeHead(200,{'content-Type':'application/json'})
 
+                            const temptoken= crytpo.randomBytes(16).toString('hex')
+                         
+                            pendingLogins.push({token:temptoken,username:foundUser.username})
                             
                             const otp=Math.floor(1000 + Math.random() * 9000)
                             pendingOtps.push({username:foundUser.username,otp:otp, attempt:0})
                             console.log(`here is your otp:${otp}`)
 
-                            res.end(JSON.stringify({success:'enter the otp sent'}))
+                            res.end(JSON.stringify({success:'enter the otp sent',token:tempToken}))
 
                         }else{
                              res.writeHead(401,{'content-Type':'application/json'})
@@ -68,9 +72,17 @@ function handleVerifyOtp(req,res,pendingOtps,activeSessions){
     req.on('end',()=>{
         try{
             const data=JSON.parse(bodytext)
+            
+            const tempToken=req.headers['authorization']
+            const loginSession=pendingLogins.find(s=>s.token ===tempToken)
+            
+            if(!loginSession){
+                res.writeHead(401,{'content-Type':'text/plain'})
+                return res.end('unaothorized')
+            }
 
             
-            const record= pendingOtps.find(entry=>entry.username === data.username)
+            const record= pendingOtps.find(entry=>entry.username === loginSession.username)
 
             if(!record){                   
                 res.writeHead(401,{'content-Type':'application/json'})
@@ -92,8 +104,10 @@ function handleVerifyOtp(req,res,pendingOtps,activeSessions){
             
             else{
                 const usertoken=crypto.randomBytes(16).toString('hex')
-                activeSessions.push({token:usertoken, username:record.username})
+                activeSessions.push({token:usertoken, loginSession.username})
+                
                 pendingOtps.splice(pendingOtps.indexOf(record), 1)
+                pendingLogins.splice(pendingLogins.indexOf(loginSession),1)
 
                 res.writeHead(200,{'content-Type':'application/json'})
                 return res.end(JSON.stringify({message:'MFA verified!',token:usertoken}))
